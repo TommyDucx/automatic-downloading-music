@@ -38,12 +38,12 @@ function qualityChain(s) {
   if (s.FileHash) chain.push({ q: "128", hash: s.FileHash.toLowerCase(), priv: s.Privilege });
   return chain;
 }
-function v5Gateway(hash, albumId, albumAudioId) {
+function v5Gateway(hash, albumId, albumAudioId, quality) {
   const params = {
     dfid: DFID, mid: MID, uuid: "-", appid: 3116, clientver: 11440,
     clienttime: Math.floor(Date.now() / 1000), token: auth.token, userid: auth.userid,
     album_id: Number(albumId || 0), area_code: 1, hash,
-    ssa_flag: "is_fromtrack", version: 11436, page_id: "967177915", quality: "flac",
+    ssa_flag: "is_fromtrack", version: 11436, page_id: "967177915", quality: quality || "flac",
     album_audio_id: Number(albumAudioId || 0), behavior: "play", pid: 411, cmd: 26,
     pidversion: 3001, IsFreePart: 0, ppage_id: "356753938,823673182,967485191",
     cdnBackup: 1, kcard: 0, module: "",
@@ -86,8 +86,10 @@ for (const x of songs) {
   let done = null;
   for (const r of (cand.length ? cand : lists).slice(0, 3)) {
     for (const c of qualityChain(r)) {
+      const probeExt = c.q === "flac" ? ".flac" : ".mp3";
+      if (fs.existsSync(path.join(outDir, `${a} - ${t}${probeExt}`.trim()))) { done = { skip: true }; break; }
       try {
-        const res = v5Gateway(c.hash, r.AlbumID || r.album_id || 0, r.MixSongID || r.Audioid || 0);
+        const res = v5Gateway(c.hash, r.AlbumID || r.album_id || 0, r.MixSongID || r.Audioid || 0, c.q);
         if (!res || !res.url) continue;
         const ext = c.q === "flac" ? ".flac" : ".mp3";
         const fn = path.join(outDir, `${a} - ${t}${ext}`.trim());
@@ -96,14 +98,16 @@ for (const x of songs) {
           { maxBuffer: 300 * 1024 * 1024 });
         const sz = fs.existsSync(fn) ? fs.statSync(fn).size : 0;
         const magic = fs.readFileSync(fn).subarray(0, 4).toString();
-        if (sz < 200000 || magic !== "fLaC") { console.log(`  ✗ ${c.q}: size=${sz} magic=${magic}`); continue; }
+        const isMp3 = magic === "ID3" || fn.endsWith(".mp3");
+        if (sz < 200000 || (magic !== "fLaC" && !isMp3)) { console.log(`  ✗ ${c.q}: size=${sz} magic=${magic}`); continue; }
         done = { fn, q: c.q, size: sz };
         break;
       } catch (e) { console.log(`  ✗ ${c.q}:`, e.message.slice(0, 70)); }
     }
     if (done) break;
   }
-  if (done) { ok++; console.log(`  ✓ ${path.basename(done.fn)} (${(done.size / 1048576).toFixed(1)}MB, ${done.q})`); }
+  if (done && done.skip) { console.log("  = 已存在，跳过"); }
+  else if (done) { ok++; console.log(`  ✓ ${path.basename(done.fn)} (${(done.size / 1048576).toFixed(1)}MB, ${done.q})`); }
   else { failed.push(kw); console.log("  ✗ 无可用无损源"); }
   await new Promise(r => setTimeout(r, 3000));
 }

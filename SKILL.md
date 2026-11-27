@@ -547,6 +547,20 @@ node "$SKILL_DIR/scripts/kugou-v5-dl.js" songs.json "<outDir>"
 
 详见 `ECHOMUSIC_REFERENCE.md §10`。
 
+### 整位歌手"全收录"（2026-11-27 实测）
+
+```bash
+# 1) 抓歌手曲库清单（分页搜索 + 过滤 DJ/翻唱变体 + 去重）
+node "$SKILL_DIR/scripts/kugou_artist_list.js"      # 改脚本里的 ARTISTS 数组
+# 2) 每歌手一个 worker 并行下载
+node "$SKILL_DIR/scripts/kugou-v5-dl.js" artist-xxx.json "<outDir>"
+```
+
+- 多别名都要搜：蛋堡/Soft Lipa、国蛋/GorDoN、马思唯/Masiwei。
+- **v5 取流 quality 参数必须跟随 hash 档位**（flac/320/128），写死 flac 会导致 320/128 hash 全取不到 URL。
+- **免费曲目多半只有 mp3**：脚本必须接受 ID3 魔数，否则整批误判失败。
+- 付费单曲（pay_type=3 非会员权益）只给试听，脚本拿不到完整 URL 属正常。
+
 ## 扩展：Embeat 歌曲推荐（网页版直连，2026-09-30 打通；无需浏览器、无需本地数据库）
 
 **Embeat 是 GD音乐台自家的推荐系统**（开源：https://github.com/gdstudio-org/Embeat）：

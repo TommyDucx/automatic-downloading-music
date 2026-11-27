@@ -364,3 +364,16 @@ manifest 里 `requires.echoMusicVersion` 写 `>=2.2.6` 即可：能力缺失时�
 - 各音质是**不同 hash**：搜索结果 `SQFileHash`(flac) / `HQFileHash`(320) / `FileHash`(128)；用 128 的 hash 请求 flac 只会回 128。
 - 早期误判"VIP 过期"：`get_union_vip` 顶层 `is_vip:0, vip_type:0` 正常，真相在 `busi_vip[]`（`vip_end_time` 未来即在期）。
 - 会话环境代理会劫持 curl（`CONNECT 502`），所有调用套 `env -u http_proxy -u https_proxy -u all_proxy`。
+
+## 11. 整位歌手全收录 + 并行批量（2026-11-27）
+
+**流程**（实测 4 位说唱歌手 482 条 → 396 首落盘）：
+1. `kugou_artist_list.js`：按歌手名分页搜索（page 1-3 × pagesize 50），过滤 `DJ/Speed up/抖音/翻唱/伴奏/铃声` 等变体，按歌名去重，输出下载清单。多别名要都搜（蛋堡/Soft Lipa、国蛋/GorDoN、马思唯/Masiwei）。
+2. **并行 worker**：每个歌手一个 `kugou-v5-dl.js` 进程（`hiphop_worker.sh <list> <subdir>`），4-5 路并发稳定，风控扛得住。
+3. 内嵌软链名必须是 `0*` 前缀（embedder 只扫 `downloads/0*`，`10-xxx` 会被整目录跳过）。
+
+**kugou-v5-dl 的两个必修点**：
+- 非会员/免费曲目常常没有 FLAC 档 → 必须接受 `ID3` 魔数的 mp3，否则整批被判失败。
+- `v5/url` 的 `quality` 参数必须**跟随所选 hash 的档位**（flac/320/128）；写死 flac 时 320/128 的 hash 全部取不到 URL。
+
+**仍会失败的一类**：付费单曲（`pay_type=3` 且非 VIP 权益）与仅试听曲，v5 不给完整 URL；这类只能等会员权益覆盖或走 GD/其他站。
